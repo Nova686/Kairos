@@ -38,15 +38,23 @@ const unprocessable = (message: string) => createError({ statusCode: 422, status
 
 const isBlank = (text: string | null): boolean => text === null || text.trim() === ''
 
+export type PurchaseValuationLine = Pick<PurchaseLineDraft, 'productId' | 'condition' | 'gradingCompany' | 'grade'>
+
+export type PurchaseAllocationPreviewDraft = {
+  totalPriceCents: number
+  feesCents: number
+  lines: PurchaseValuationLine[]
+}
+
 const valueWeightsOf = async (
   database: KairosDatabase,
-  draft: PurchaseDraft,
+  lines: PurchaseValuationLine[],
   now: Date,
 ): Promise<number[] | null> => {
-  const lineProducts = await Promise.all(draft.lines.map(line => findProductOr404(database, line.productId)))
+  const lineProducts = await Promise.all(lines.map(line => findProductOr404(database, line.productId)))
   const valuations = await estimateItemValues(
     database,
-    draft.lines.map((line, position) => ({
+    lines.map((line, position) => ({
       productId: line.productId,
       category: lineProducts[position]!.category,
       condition: line.condition,
@@ -60,13 +68,21 @@ const valueWeightsOf = async (
     : null
 }
 
+export const previewPurchaseAllocations = async (
+  database: KairosDatabase,
+  draft: PurchaseAllocationPreviewDraft,
+  now: Date = new Date(),
+): Promise<number[]> => {
+  const valueWeights = await valueWeightsOf(database, draft.lines, now)
+  return allocateCents(draft.totalPriceCents + draft.feesCents, valueWeights ?? draft.lines.map(() => 1))
+}
+
 const resolveAllocations = async (database: KairosDatabase, draft: PurchaseDraft, now: Date): Promise<number[]> => {
   const totalCostCents = draft.totalPriceCents + draft.feesCents
   const givenAllocations = draft.lines.map(line => line.allocatedPurchaseCents)
   const givenCount = givenAllocations.filter(allocation => allocation !== null).length
   if (givenCount === 0) {
-    const valueWeights = await valueWeightsOf(database, draft, now)
-    return allocateCents(totalCostCents, valueWeights ?? draft.lines.map(() => 1))
+    return previewPurchaseAllocations(database, draft, now)
   }
   if (givenCount !== draft.lines.length) {
     throw unprocessable('Les répartitions doivent être renseignées sur toutes les lignes ou aucune')

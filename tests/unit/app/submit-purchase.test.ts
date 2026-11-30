@@ -1,6 +1,9 @@
 import {
+  allocateUnitCostsCents,
+  expandLineUnits,
   isPurchaseRecorded,
   submitPurchaseWithAdvance,
+  sumLinePricesCents,
   validatePurchaseInput,
   type PurchaseSubmissionInput,
   type SubmissionProgress,
@@ -15,6 +18,7 @@ const buildInput = (overrides: Partial<PurchaseSubmissionInput> = {}): PurchaseS
   trackingReference: '',
   advancedByPersonId: null,
   advancedAmountText: '',
+  isPricedPerLine: false,
   lines: [
     {
       productId: 'product-1',
@@ -24,6 +28,8 @@ const buildInput = (overrides: Partial<PurchaseSubmissionInput> = {}): PurchaseS
       grade: '10',
       certificateNumber: '123',
       locationId: null,
+      quantity: 1,
+      unitPriceText: '',
     },
   ],
   ...overrides,
@@ -74,7 +80,77 @@ describe('validatePurchaseInput', () => {
   })
 })
 
+describe('per-line prices', () => {
+  const pricedLine = (unitPriceText: string, quantity = 1) => ({ ...buildInput().lines[0]!, unitPriceText, quantity })
+
+  it('sums unit prices times quantities and refuses an invalid unit price', () => {
+    expect(sumLinePricesCents([pricedLine('10', 3), pricedLine('2,5')])).toBe(3250)
+    expect(sumLinePricesCents([pricedLine('10'), pricedLine('')])).toBeNull()
+  })
+
+  it('validates the computed total instead of the typed total', () => {
+    expect(validatePurchaseInput(buildInput({
+      isPricedPerLine: true,
+      totalPriceText: '',
+      lines: [pricedLine('10', 2)],
+    }))).toBe('')
+    expect(validatePurchaseInput(buildInput({
+      isPricedPerLine: true,
+      totalPriceText: '100',
+      lines: [pricedLine('abc')],
+    }))).toBe('Le prix d’une ligne est invalide.')
+  })
+
+  it('adds to each unit price its share of the fees, weighted by price', () => {
+    expect(allocateUnitCostsCents([3000, 1000], 400)).toEqual([3300, 1100])
+  })
+
+  it('shares the fees equally when every unit is free', () => {
+    expect(allocateUnitCostsCents([0, 0, 0], 100)).toEqual([34, 33, 33])
+  })
+})
+
+describe('expandLineUnits', () => {
+  it('repeats each line as many times as its quantity, in order', () => {
+    expect(expandLineUnits([{ name: 'a', quantity: 2 }, { name: 'b', quantity: 1 }]).map(unit => unit.name))
+      .toEqual(['a', 'a', 'b'])
+  })
+})
+
 describe('submitPurchaseWithAdvance', () => {
+  it('sends one purchase line per unit of quantity without allocations when priced as a lot', async () => {
+    const { sentRequests, sendRequest } = buildRecordingSender()
+    const twoUnitsLine = { ...buildInput().lines[0]!, quantity: 2, locationId: 'location-1' }
+
+    await submitPurchaseWithAdvance(sendRequest, buildInput({ lines: [twoUnitsLine] }), { purchaseId: null })
+
+    const purchaseBody = sentRequests[0]!.body as { lines: Record<string, unknown>[] }
+    expect(purchaseBody.lines).toHaveLength(2)
+    expect(purchaseBody.lines.every(line => line.locationId === 'location-1' && line.allocatedPurchaseCents === null))
+      .toBe(true)
+  })
+
+  it('sends the computed total and per-unit allocations summing to total plus fees when priced per line', async () => {
+    const { sentRequests, sendRequest } = buildRecordingSender()
+    const baseLine = buildInput().lines[0]!
+
+    await submitPurchaseWithAdvance(
+      sendRequest,
+      buildInput({
+        isPricedPerLine: true,
+        totalPriceText: '',
+        feesText: '3',
+        lines: [{ ...baseLine, quantity: 2, unitPriceText: '10' }, { ...baseLine, unitPriceText: '5' }],
+      }),
+      { purchaseId: null },
+    )
+
+    const purchaseBody = sentRequests[0]!.body as { totalPriceCents: number, feesCents: number, lines: { allocatedPurchaseCents: number }[] }
+    expect(purchaseBody.totalPriceCents).toBe(2500)
+    expect(purchaseBody.lines.map(line => line.allocatedPurchaseCents)).toEqual([1120, 1120, 560])
+    expect(purchaseBody.lines.reduce((sum, line) => sum + line.allocatedPurchaseCents, 0)).toBe(2800)
+  })
+
   it('sends euro inputs as integer cents with fees defaulting to zero', async () => {
     const { sentRequests, sendRequest } = buildRecordingSender()
 

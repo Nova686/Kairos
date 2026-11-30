@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { createError } from 'h3'
 import type { KairosDatabase } from '../../database/open-database.ts'
 import { locations, products, purchases, stockItems } from '../../database/schema/index.ts'
@@ -73,6 +73,15 @@ export const findStockItem = async (
     .innerJoin(purchases, eq(purchases.id, stockItems.purchaseId))
     .where(eq(stockItems.id, stockItemId))
   return flattenStockItem(row!)
+}
+
+export const listGradingCompanies = async (database: KairosDatabase, ownerId: string): Promise<string[]> => {
+  const rows = await database
+    .selectDistinct({ gradingCompany: stockItems.gradingCompany })
+    .from(stockItems)
+    .where(and(eq(stockItems.ownerId, ownerId), isNotNull(stockItems.gradingCompany)))
+    .orderBy(asc(stockItems.gradingCompany))
+  return rows.map(row => row.gradingCompany!)
 }
 
 export const listStockItems = async (

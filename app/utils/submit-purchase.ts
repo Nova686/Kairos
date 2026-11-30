@@ -1,3 +1,4 @@
+import { allocateCents } from '~~/shared/money/allocate-cents.ts'
 import { parseEuroInput } from './format-euros.ts'
 
 export interface PurchaseSubmissionLine {
@@ -8,6 +9,8 @@ export interface PurchaseSubmissionLine {
   grade: string
   certificateNumber: string
   locationId: string | null
+  quantity: number
+  unitPriceText: string
 }
 
 export interface PurchaseSubmissionInput {
@@ -19,6 +22,7 @@ export interface PurchaseSubmissionInput {
   trackingReference: string
   advancedByPersonId: string | null
   advancedAmountText: string
+  isPricedPerLine: boolean
   lines: PurchaseSubmissionLine[]
 }
 
@@ -32,15 +36,34 @@ export const isPurchaseRecorded = (progress: SubmissionProgress): boolean => pro
 
 const textOrNull = (text: string): string | null => (text.trim() === '' ? null : text.trim())
 
-const parseFeesCents = (feesText: string): number | null => (feesText.trim() === '' ? 0 : parseEuroInput(feesText))
+export const parseFeesCents = (feesText: string): number | null => (feesText.trim() === '' ? 0 : parseEuroInput(feesText))
+
+export const expandLineUnits = <Line extends { quantity: number }>(lines: Line[]): Line[] =>
+  lines.flatMap(line => Array.from({ length: line.quantity }, () => line))
+
+export const sumLinePricesCents = (lines: PurchaseSubmissionLine[]): number | null => {
+  const unitPricesCents = lines.map(line => parseEuroInput(line.unitPriceText))
+  if (unitPricesCents.some(unitPriceCents => unitPriceCents === null)) {
+    return null
+  }
+  return lines.reduce((sum, line, position) => sum + unitPricesCents[position]! * line.quantity, 0)
+}
+
+export const totalPriceCentsOf = (input: PurchaseSubmissionInput): number | null =>
+  input.isPricedPerLine ? sumLinePricesCents(input.lines) : parseEuroInput(input.totalPriceText)
+
+export const allocateUnitCostsCents = (unitPricesCents: number[], feesCents: number): number[] => {
+  const feeSharesCents = allocateCents(feesCents, unitPricesCents)
+  return unitPricesCents.map((unitPriceCents, position) => unitPriceCents + feeSharesCents[position]!)
+}
 
 export const validatePurchaseInput = (input: PurchaseSubmissionInput): string => {
   if (input.lines.length === 0) {
     return 'Ajoutez au moins un produit.'
   }
-  const totalPriceCents = parseEuroInput(input.totalPriceText)
+  const totalPriceCents = totalPriceCentsOf(input)
   if (totalPriceCents === null) {
-    return 'Le prix total est invalide.'
+    return input.isPricedPerLine ? 'Le prix d’une ligne est invalide.' : 'Le prix total est invalide.'
   }
   const feesCents = parseFeesCents(input.feesText)
   if (feesCents === null) {
@@ -58,14 +81,31 @@ export const validatePurchaseInput = (input: PurchaseSubmissionInput): string =>
   return ''
 }
 
-const toLineBody = (line: PurchaseSubmissionLine) => ({
-  productId: line.productId,
-  condition: line.condition,
+export const gradingFieldsOf = (line: PurchaseSubmissionLine) => ({
   gradingCompany: line.isGraded ? textOrNull(line.gradingCompany) : null,
   grade: line.isGraded ? textOrNull(line.grade) : null,
+})
+
+const toUnitBody = (line: PurchaseSubmissionLine, allocatedPurchaseCents: number | null) => ({
+  productId: line.productId,
+  condition: line.condition,
+  ...gradingFieldsOf(line),
   certificateNumber: line.isGraded ? textOrNull(line.certificateNumber) : null,
   locationId: line.locationId,
+  allocatedPurchaseCents,
 })
+
+const buildUnitBodies = (input: PurchaseSubmissionInput) => {
+  const units = expandLineUnits(input.lines)
+  if (!input.isPricedPerLine) {
+    return units.map(unit => toUnitBody(unit, null))
+  }
+  const unitCostsCents = allocateUnitCostsCents(
+    units.map(unit => parseEuroInput(unit.unitPriceText)!),
+    parseFeesCents(input.feesText)!,
+  )
+  return units.map((unit, position) => toUnitBody(unit, unitCostsCents[position]!))
+}
 
 export const submitPurchaseWithAdvance = async (
   sendRequest: SendRequest,
@@ -78,11 +118,11 @@ export const submitPurchaseWithAdvance = async (
       body: {
         purchasedOn: input.purchasedOn,
         sellerLabel: textOrNull(input.sellerLabel),
-        totalPriceCents: parseEuroInput(input.totalPriceText),
+        totalPriceCents: totalPriceCentsOf(input),
         feesCents: parseFeesCents(input.feesText),
         trackingReference: input.isInTransit ? textOrNull(input.trackingReference) : null,
         inTransit: input.isInTransit,
-        lines: input.lines.map(toLineBody),
+        lines: buildUnitBodies(input),
       },
     }) as { purchase: { id: string } }
     progress.purchaseId = createdPurchase.purchase.id

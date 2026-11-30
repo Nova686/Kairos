@@ -5,6 +5,7 @@ import {
   createPurchase,
   deletePurchase,
   listPurchases,
+  previewPurchaseAllocations,
   type PurchaseDraft,
 } from '../../../server/domain/stock/purchases-service.ts'
 import { createSale } from '../../../server/domain/sales/sales-service.ts'
@@ -391,5 +392,40 @@ describe('deletePurchase', () => {
     const { purchase } = await createPurchase(database, ownerId, buildDraft(productId, 1))
 
     await expectStatus(deletePurchase(database, otherOwnerId, purchase.id), 404)
+  })
+})
+
+describe('previewPurchaseAllocations', () => {
+  it('splits price plus fees like a purchase without explicit allocations', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const productId = await insertProduct(database, ownerId, 'pokemon-sealed')
+    const draft = buildDraft(productId, 3)
+
+    const previewedAllocations = await previewPurchaseAllocations(database, draft)
+    const { stockItems: createdStockItems } = await createPurchase(database, ownerId, draft)
+
+    expect(previewedAllocations).toEqual([3484, 3483, 3483])
+    expect(createdStockItems.map(stockItem => stockItem.allocatedPurchaseCents)).toEqual(previewedAllocations)
+  })
+
+  it('writes nothing', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const productId = await insertProduct(database, ownerId, 'pokemon-sealed')
+
+    await previewPurchaseAllocations(database, buildDraft(productId, 2))
+
+    expect(await database.select().from(purchases)).toEqual([])
+    expect(await database.select().from(stockItems)).toEqual([])
+  })
+
+  it('answers 404 for an unknown product', async () => {
+    const database = await createTestDatabase()
+
+    await expectStatus(
+      previewPurchaseAllocations(database, buildDraft('00000000-0000-4000-8000-000000000000', 1)),
+      404,
+    )
   })
 })

@@ -4,6 +4,7 @@ import { locations, products, purchases, users } from '../../../server/database/
 import { createPurchase } from '../../../server/domain/stock/purchases-service.ts'
 import {
   findStockItem,
+  listGradingCompanies,
   listStockItems,
   receiveStockItem,
   updateStockItem,
@@ -325,5 +326,49 @@ describe('listStockItems', () => {
     expect(productStockItems.map(stockItem => stockItem.id).sort())
       .toEqual([firstWantedStockItem.id, secondWantedStockItem.id].sort())
     expect(productStockItems.every(stockItem => stockItem.ownerId === ownerId && stockItem.productId === wantedProductId)).toBe(true)
+  })
+})
+
+describe('listGradingCompanies', () => {
+  const buyGraded = (database: KairosDatabase, ownerId: string, productId: string, gradingCompany: string) =>
+    createPurchase(database, ownerId, {
+      purchasedOn: '2026-11-02',
+      sellerLabel: null,
+      totalPriceCents: 1000,
+      feesCents: 0,
+      trackingReference: null,
+      inTransit: false,
+      lines: [{
+        productId,
+        condition: 'graded',
+        gradingCompany,
+        grade: '9',
+        certificateNumber: null,
+        locationId: null,
+        allocatedPurchaseCents: null,
+      }],
+    })
+
+  it('lists the distinct grading companies of the owner sorted by name', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const otherOwnerId = await insertOwner(database, 'b@example.com')
+    const gradedProductId = await insertProduct(database, ownerId, 'Dracaufeu PSA', 'graded-card')
+    const sealedProductId = await insertProduct(database, ownerId, 'Display', 'pokemon-sealed')
+    await buyGraded(database, ownerId, gradedProductId, 'psa')
+    await buyGraded(database, ownerId, gradedProductId, 'PSA')
+    await buyGraded(database, ownerId, gradedProductId, 'Gradeur maison')
+    await buyGraded(database, ownerId, gradedProductId, 'CGC')
+    await buyGraded(database, otherOwnerId, gradedProductId, 'BGS')
+    await buyOne(database, ownerId, sealedProductId)
+
+    expect(await listGradingCompanies(database, ownerId)).toEqual(['CGC', 'Gradeur maison', 'PSA'])
+  })
+
+  it('answers an empty list for an owner without graded cards', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+
+    expect(await listGradingCompanies(database, ownerId)).toEqual([])
   })
 })
