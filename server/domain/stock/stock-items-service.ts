@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNotNull, type SQL } from 'drizzle-orm'
 import { createError } from 'h3'
 import type { KairosDatabase } from '../../database/open-database.ts'
 import { locations, products, purchases, stockItems } from '../../database/schema/index.ts'
 import { isProductCategory, type ProductCategory } from '../../../shared/catalogue/product-category.ts'
 import { isConditionAllowed, type ConditionCode } from '../../../shared/catalogue/condition-scale.ts'
 import type { StockItemStatus } from '../../../shared/stock/stock-item-status.ts'
-import { findOwnedOr404, lockOwnedOr404 } from '../ownership/find-owned-or-404.ts'
+import { findOwnedOr404, lockAllOwnedOr404, lockOwnedOr404 } from '../ownership/find-owned-or-404.ts'
 import type { StockItem } from './purchases-service.ts'
 import { canonicalCompanyName } from '../../../shared/prices/grading-company.ts'
 import { foldAccentsAndCase } from '../../../shared/text/fold-accents-and-case.ts'
@@ -32,6 +32,11 @@ export type StockItemWithProduct = StockItem & {
   productImageUrl: string | null
   productCategory: string
   purchaseTrackingReference: string | null
+  purchasedOn: string
+}
+
+export type StockItemDetail = StockItemWithProduct & {
+  purchaseStockItemCount: number
 }
 
 const unprocessable = (message: string) => createError({ statusCode: 422, statusMessage: message })
@@ -44,6 +49,7 @@ const stockItemWithProductColumns = {
   productImageUrl: products.imageUrl,
   productCategory: products.category,
   purchaseTrackingReference: purchases.trackingReference,
+  purchasedOn: purchases.purchasedOn,
 }
 
 const flattenStockItem = (row: {
@@ -52,27 +58,42 @@ const flattenStockItem = (row: {
   productImageUrl: string | null
   productCategory: string
   purchaseTrackingReference: string | null
+  purchasedOn: string
 }): StockItemWithProduct => ({
   ...row.stockItem,
   productName: row.productName,
   productImageUrl: row.productImageUrl,
   productCategory: row.productCategory,
   purchaseTrackingReference: row.purchaseTrackingReference,
+  purchasedOn: row.purchasedOn,
 })
 
 export const findStockItem = async (
   database: KairosDatabase,
   ownerId: string,
   stockItemId: string,
-): Promise<StockItemWithProduct> => {
-  await findOwnedOr404(database, stockItems, stockItemId, ownerId)
+): Promise<StockItemDetail> => {
+  const ownedStockItem = await findOwnedOr404(database, stockItems, stockItemId, ownerId)
   const [row] = await database
     .select(stockItemWithProductColumns)
     .from(stockItems)
     .innerJoin(products, eq(products.id, stockItems.productId))
     .innerJoin(purchases, eq(purchases.id, stockItems.purchaseId))
     .where(eq(stockItems.id, stockItemId))
-  return flattenStockItem(row!)
+  const [purchaseCount] = await database
+    .select({ stockItemCount: count() })
+    .from(stockItems)
+    .where(and(eq(stockItems.purchaseId, ownedStockItem.purchaseId), eq(stockItems.ownerId, ownerId)))
+  return { ...flattenStockItem(row!), purchaseStockItemCount: purchaseCount!.stockItemCount }
+}
+
+export const listGradingCompanies = async (database: KairosDatabase, ownerId: string): Promise<string[]> => {
+  const rows = await database
+    .selectDistinct({ gradingCompany: stockItems.gradingCompany })
+    .from(stockItems)
+    .where(and(eq(stockItems.ownerId, ownerId), isNotNull(stockItems.gradingCompany)))
+    .orderBy(asc(stockItems.gradingCompany))
+  return rows.map(row => row.gradingCompany!)
 }
 
 export const listStockItems = async (
@@ -106,6 +127,24 @@ export const listStockItems = async (
   return matchingRows.map(flattenStockItem)
 }
 
+const assertReceivedAfterPurchase = (receivedOn: string, purchasedOn: string) => {
+  if (receivedOn < purchasedOn) {
+    throw unprocessable('La réception ne peut pas précéder l’achat')
+  }
+}
+
+const receiveInTransitStockItems = (
+  database: KairosDatabase,
+  ownerId: string,
+  receivedStockItemsScope: SQL,
+  receivedOn: string,
+): Promise<StockItem[]> =>
+  database
+    .update(stockItems)
+    .set({ status: 'in-stock', receivedOn })
+    .where(and(receivedStockItemsScope, eq(stockItems.ownerId, ownerId), eq(stockItems.status, 'in-transit')))
+    .returning()
+
 export const receiveStockItem = async (
   database: KairosDatabase,
   ownerId: string,
@@ -117,19 +156,33 @@ export const receiveStockItem = async (
     .select({ purchasedOn: purchases.purchasedOn })
     .from(purchases)
     .where(eq(purchases.id, inTransitStockItem.purchaseId))
-  if (receivedOn < purchase!.purchasedOn) {
-    throw unprocessable('La réception ne peut pas précéder l’achat')
-  }
-  const [receivedStockItem] = await database
-    .update(stockItems)
-    .set({ status: 'in-stock', receivedOn })
-    .where(and(eq(stockItems.id, stockItemId), eq(stockItems.ownerId, ownerId), eq(stockItems.status, 'in-transit')))
-    .returning()
+  assertReceivedAfterPurchase(receivedOn, purchase!.purchasedOn)
+  const [receivedStockItem] = await receiveInTransitStockItems(database, ownerId, eq(stockItems.id, stockItemId), receivedOn)
   if (!receivedStockItem) {
     throw createError({ statusCode: 409, statusMessage: 'Cet exemplaire n’est pas en livraison' })
   }
   return receivedStockItem
 }
+
+export const receivePurchase = (
+  database: KairosDatabase,
+  ownerId: string,
+  purchaseId: string,
+  receivedOn: string,
+): Promise<StockItem[]> => database.transaction(async (transaction) => {
+  const receivedPurchase = await lockOwnedOr404(transaction, purchases, purchaseId, ownerId)
+  assertReceivedAfterPurchase(receivedOn, receivedPurchase.purchasedOn)
+  const receivedStockItems = await receiveInTransitStockItems(
+    transaction,
+    ownerId,
+    eq(stockItems.purchaseId, purchaseId),
+    receivedOn,
+  )
+  if (receivedStockItems.length === 0) {
+    throw createError({ statusCode: 409, statusMessage: 'Rien à recevoir' })
+  }
+  return receivedStockItems
+})
 
 export const updateStockItem = (
   database: KairosDatabase,
@@ -175,4 +228,21 @@ export const updateStockItem = (
     .where(and(eq(stockItems.id, stockItemId), eq(stockItems.ownerId, ownerId)))
     .returning()
   return updatedStockItem!
+})
+
+export const relocateStockItems = (
+  database: KairosDatabase,
+  ownerId: string,
+  stockItemIds: string[],
+  locationId: string | null,
+): Promise<StockItem[]> => database.transaction(async (transaction) => {
+  await lockAllOwnedOr404(transaction, stockItems, stockItemIds, ownerId)
+  if (locationId !== null) {
+    await findOwnedOr404(transaction, locations, locationId, ownerId)
+  }
+  return transaction
+    .update(stockItems)
+    .set({ locationId })
+    .where(and(inArray(stockItems.id, stockItemIds), eq(stockItems.ownerId, ownerId)))
+    .returning()
 })

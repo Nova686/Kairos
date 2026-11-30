@@ -16,10 +16,29 @@
       v-if="pending"
       indeterminate
     />
-    <SaleList :sales="sales" />
+    <SaleList
+      :sales="sales"
+      @cancel-sale="askDeletion"
+    />
+    <ConfirmationDialog
+      v-model="isConfirmationOpen"
+      title="Annuler la vente ?"
+      :message="describeSaleCancellation(pendingTarget?.items.length ?? 0)"
+      confirm-label="Annuler la vente"
+      :is-confirming="isDeleting"
+      :error-message="deletionErrorMessage"
+      @confirm="confirmDeletion"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-const { sales, pending } = useSales()
+import type { SaleListRow } from '~/composables/useSales'
+
+const { sales, pending, refreshSales } = useSales()
+
+const { pendingTarget, isConfirmationOpen, isDeleting, deletionErrorMessage, askDeletion, confirmDeletion } = useConfirmedDeletion<SaleListRow>(
+  sale => `/api/sales/${sale.id}`,
+  refreshSales,
+)
 </script>

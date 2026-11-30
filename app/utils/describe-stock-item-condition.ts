@@ -1,4 +1,4 @@
-import { conditionLabel, type ConditionCode } from '~~/shared/catalogue/condition-scale'
+import { conditionLabel, type ConditionCode } from '../../shared/catalogue/condition-scale.ts'
 
 export const describeStockItemCondition = (
   condition: string,

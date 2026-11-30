@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isoCalendarDateSchema as isoDate } from '../validation/iso-calendar-date.ts'
+import { pastOrPresentCalendarDateSchema } from '../validation/past-or-present-calendar-date.ts'
 import { nonNegativeCentsSchema as nonNegativeCents } from '../validation/cents.ts'
 
 export const saleDraftSchema = z.object({
@@ -15,4 +16,4 @@ export const saleDraftSchema = z.object({
   stockItemIds: z.array(z.string().min(1)).min(1),
 })
 
-export const markSaleDeliveredSchema = z.object({ deliveredOn: isoDate })
+export const markSaleDeliveredSchema = z.object({ deliveredOn: pastOrPresentCalendarDateSchema })

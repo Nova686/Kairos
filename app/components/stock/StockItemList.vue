@@ -13,9 +13,18 @@
       <v-card
         v-for="listRow in listRows"
         :key="listRow.id"
-        :to="`/stock/${listRow.id}`"
+        :to="isSelecting ? undefined : `/stock/${listRow.id}`"
+        :tag="isSelecting ? 'label' : 'div'"
         class="stock-item-list__card"
       >
+        <v-checkbox-btn
+          v-if="isSelecting"
+          :model-value="selectedStockItemIds.includes(listRow.id)"
+          :aria-label="`Sélectionner ${listRow.productName}`"
+          density="compact"
+          class="stock-item-list__checkbox"
+          @update:model-value="emit('toggleStockItem', listRow.id)"
+        />
         <ProductThumbnail
           :category="listRow.productCategory"
           :image-url="listRow.productImageUrl"
@@ -27,7 +36,7 @@
           <div class="stock-item-list__meta">
             <v-chip
               size="small"
-              :color="chipColors[listRow.conditionTone]"
+              :color="conditionChipColors[listRow.conditionTone]"
             >
               {{ listRow.conditionText }}
             </v-chip>
@@ -63,6 +72,14 @@
       >
         <template #[`item.productName`]="{ item: listRow }">
           <div class="stock-item-list__product">
+            <v-checkbox-btn
+              v-if="isSelecting"
+              :model-value="selectedStockItemIds.includes(listRow.id)"
+              :aria-label="`Sélectionner ${listRow.productName}`"
+              density="compact"
+              class="stock-item-list__checkbox"
+              @update:model-value="emit('toggleStockItem', listRow.id)"
+            />
             <ProductThumbnail
               :category="listRow.productCategory"
               :image-url="listRow.productImageUrl"
@@ -79,7 +96,7 @@
         <template #[`item.conditionText`]="{ item: listRow }">
           <v-chip
             size="small"
-            :color="chipColors[listRow.conditionTone]"
+            :color="conditionChipColors[listRow.conditionTone]"
           >
             {{ listRow.conditionText }}
           </v-chip>
@@ -119,18 +136,15 @@
 
 <script setup lang="ts">
 import type { StockItemListRow } from '~/composables/useStockItemList'
-import type { ConditionChipTone } from '~/utils/stock-list-view'
 
 defineProps({
   listRows: { type: Array as PropType<StockItemListRow[]>, required: true },
   tableHeaders: { type: Array as PropType<Record<string, unknown>[]>, required: true },
+  isSelecting: { type: Boolean, default: false },
+  selectedStockItemIds: { type: Array as PropType<string[]>, default: () => [] },
 })
 
-const chipColors: Record<ConditionChipTone, string | undefined> = {
-  primary: 'primary',
-  accent: 'accent',
-  neutral: undefined,
-}
+const emit = defineEmits<{ toggleStockItem: [stockItemId: string] }>()
 </script>
 
 <style scoped>
@@ -148,6 +162,10 @@ const chipColors: Record<ConditionChipTone, string | undefined> = {
   align-items: flex-start;
   gap: 12px;
   padding: 14px;
+}
+
+.stock-item-list__checkbox {
+  flex: 0 0 auto;
 }
 
 .stock-item-list__body {

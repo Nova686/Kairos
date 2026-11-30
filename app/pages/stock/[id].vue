@@ -34,10 +34,12 @@
     </header>
     <div class="stock-item-page__actions">
       <v-btn
-        :to="productPricesLink"
-        variant="outlined"
+        v-if="isInStock"
+        :to="saleCreationPath"
+        color="primary"
+        prepend-icon="mdi-cash-fast"
       >
-        Voir les prix
+        Vendre
       </v-btn>
       <v-btn
         v-if="isInTransit"
@@ -46,7 +48,31 @@
       >
         Marquer comme reçu
       </v-btn>
+      <v-btn
+        :to="productPricesLink"
+        variant="outlined"
+      >
+        Voir les prix
+      </v-btn>
+      <v-btn
+        v-if="isHeld"
+        variant="text"
+        color="error"
+        prepend-icon="mdi-delete-outline"
+        @click="askDeletion(stockItem.purchaseId)"
+      >
+        Annuler l’achat
+      </v-btn>
     </div>
+    <ConfirmationDialog
+      v-model="isConfirmationOpen"
+      title="Annuler l’achat ?"
+      :message="describePurchaseCancellation(stockItem.purchaseStockItemCount)"
+      confirm-label="Annuler l’achat"
+      :is-confirming="isDeleting"
+      :error-message="deletionErrorMessage"
+      @confirm="confirmDeletion"
+    />
     <v-alert
       v-if="errorMessage"
       type="error"
@@ -99,8 +125,24 @@
           v-model="editedCondition"
           label="État"
           :items="conditionOptions"
-          :disabled="stockItem.productCategory === 'graded-card'"
+          :disabled="isGradedCard"
         />
+        <template v-if="isGradedCard">
+          <v-combobox
+            v-model="editedGradingCompany"
+            label="Société de gradation"
+            :items="gradingCompanySuggestions"
+          />
+          <v-text-field
+            v-model="editedGrade"
+            label="Note"
+            maxlength="10"
+          />
+          <v-text-field
+            v-model="editedCertificateNumber"
+            label="Numéro de certificat"
+          />
+        </template>
         <v-select
           v-model="editedLocationId"
           label="Lieu"
@@ -173,12 +215,25 @@ const {
   editedCondition,
   editedLocationId,
   editedNotes,
+  editedGradingCompany,
+  editedGrade,
+  editedCertificateNumber,
+  gradingCompanySuggestions,
   conditionOptions,
   isInTransit,
+  isInStock,
+  isHeld,
+  isGradedCard,
+  saleCreationPath,
   errorMessage,
   saveChanges,
   receiveStockItem,
 } = await useStockItemDetail(String(route.params.id))
+
+const { isConfirmationOpen, isDeleting, deletionErrorMessage, askDeletion, confirmDeletion } = useConfirmedDeletion<string>(
+  purchaseId => `/api/purchases/${purchaseId}`,
+  () => navigateTo('/stock'),
+)
 
 const locationOptions = computed(() => locations.value.map(location => ({ value: location.id, title: location.label })))
 

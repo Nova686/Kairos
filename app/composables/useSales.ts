@@ -18,10 +18,10 @@ export interface SaleListRow {
 export const platformSuggestions = ['Vinted', 'eBay', 'Leboncoin', 'Cardmarket', 'Main propre']
 
 export const useSales = () => {
-  const { data: fetchedSales, pending } = useFetch<SaleListRow[]>('/api/sales', { default: () => [] })
+  const { data: fetchedSales, pending, refresh: refreshSales } = useFetch<SaleListRow[]>('/api/sales', { default: () => [] })
   const sales = computed<SaleListRow[]>(() => fetchedSales.value ?? [])
 
-  return { sales, pending }
+  return { sales, pending, refreshSales }
 }
 
 export const useSaleForm = () => {
@@ -31,10 +31,7 @@ export const useSaleForm = () => {
   const totalPriceText = ref('')
   const isShippingIncluded = ref(false)
   const shippingCostText = ref('')
-  const platformFeesText = ref('')
-  const packagingCostText = ref('')
   const trackingReference = ref('')
-  const selectedStockItemIds = ref<string[]>([])
   const isNotYetPaid = ref(false)
   const errorMessage = ref('')
   const isSubmitting = ref(false)
@@ -51,10 +48,24 @@ export const useSaleForm = () => {
   const availableStockItems = computed<StockItemRow[]>(() => fetchedStockItems.value ?? [])
   const persons = computed<PersonRow[]>(() => fetchedPersons.value ?? [])
 
-  const stockItemOptions = computed(() => availableStockItems.value.map(stockItem => ({
-    value: stockItem.id,
-    title: `${stockItem.productName} · ${describeStockItemCondition(stockItem.condition, stockItem.gradingCompany, stockItem.grade)} · ${formatEuros(stockItem.allocatedPurchaseCents)}`,
-  })))
+  const {
+    selectedStockItemIds,
+    chosenSaleStockGroups,
+    pickableGroupOptions,
+    pickerSearchText,
+    pickGroup,
+    addUnitOfGroup,
+    removeUnitOfGroup,
+    removeGroup,
+  } = useSaleStockPicker(availableStockItems)
+  const { platformFeesText, packagingCostText, platformChoices } = useSaleFeeDefaults(platform, totalPriceText)
+
+  const saleExtrasSummary = computed(() => summarizeSaleExtras({
+    platformFeesText: platformFeesText.value,
+    packagingCostText: packagingCostText.value,
+    shippingCostText: shippingCostText.value,
+  }))
+
   const personOptions = computed(() => persons.value.map(person => ({ value: person.id, title: person.name })))
 
   const centsOrZero = (amountText: string): number => parseEuroInput(amountText) ?? 0
@@ -135,10 +146,18 @@ export const useSaleForm = () => {
     packagingCostText,
     trackingReference,
     selectedStockItemIds,
+    chosenSaleStockGroups,
+    pickableGroupOptions,
+    pickerSearchText,
+    pickGroup,
+    addUnitOfGroup,
+    removeUnitOfGroup,
+    removeGroup,
+    platformChoices,
+    saleExtrasSummary,
     isNotYetPaid,
     errorMessage,
     isSubmitting,
-    stockItemOptions,
     personOptions,
     saleNetCents,
     purchaseCostCents,

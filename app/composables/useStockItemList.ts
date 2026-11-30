@@ -1,5 +1,7 @@
 import type { StockItemRow } from '~~/shared/stock/stock-item-row'
-import { heldStockItemStatuses, stockItemStatusLabels } from '~~/shared/stock/stock-item-status'
+import { heldStockItemStatuses, stockItemStatusLabels, type StockItemStatus } from '~~/shared/stock/stock-item-status'
+import { formatParisDate } from '~/utils/price-overview-view'
+import { groupStockRowsByProduct } from '~/utils/stock-product-groups'
 import { describeStockItemValue, type StockItemValueDescription, type StockItemValuationView } from '~/utils/stock-value-view'
 import {
   describeConditionChipTone,
@@ -12,13 +14,16 @@ import {
 
 export interface StockItemListRow {
   id: string
+  productId: string
   productName: string
   productCategory: string
   productImageUrl: string | null
   conditionText: string
   conditionTone: ConditionChipTone
   locationText: string
+  status: StockItemStatus
   statusText: string
+  purchasedOnText: string
   cardStatusText: string | null
   purchasePriceCents: number
   valueCents: number | null
@@ -51,13 +56,16 @@ export const useStockItemList = (
       )
       return {
         id: stockItem.id,
+        productId: stockItem.productId,
         productName: stockItem.productName,
         productCategory: stockItem.productCategory,
         productImageUrl: stockItem.productImageUrl,
         conditionText: describeStockItemCondition(stockItem.condition, stockItem.gradingCompany, stockItem.grade),
         conditionTone: describeConditionChipTone(stockItem.productCategory),
         locationText: stockItem.locationId === null ? '—' : (locationLabelsById().get(stockItem.locationId) ?? '—'),
+        status: stockItem.status,
         statusText: stockItemStatusLabels[stockItem.status],
+        purchasedOnText: formatParisDate(stockItem.purchasedOn),
         cardStatusText: describeStockCardStatus(stockItem.status),
         purchasePriceCents: stockItem.allocatedPurchaseCents,
         valueCents: valueDescription.valueCents,
@@ -68,7 +76,8 @@ export const useStockItemList = (
   )
 
   const listRows = computed(() => sortStockListRows(unsortedRows.value, sortKey()))
+  const productGroups = computed(() => groupStockRowsByProduct(listRows.value))
   const heldStockSummary = computed(() => summarizeHeldStock(unsortedRows.value))
 
-  return { listRows, heldStockSummary, tableHeaders }
+  return { listRows, productGroups, heldStockSummary, tableHeaders }
 }
