@@ -18,10 +18,10 @@ export interface SaleListRow {
 export const platformSuggestions = ['Vinted', 'eBay', 'Leboncoin', 'Cardmarket', 'Main propre']
 
 export const useSales = () => {
-  const { data: fetchedSales, pending } = useFetch<SaleListRow[]>('/api/sales', { default: () => [] })
+  const { data: fetchedSales, pending, refresh: refreshSales } = useFetch<SaleListRow[]>('/api/sales', { default: () => [] })
   const sales = computed<SaleListRow[]>(() => fetchedSales.value ?? [])
 
-  return { sales, pending }
+  return { sales, pending, refreshSales }
 }
 
 export const useSaleForm = () => {

@@ -21,6 +21,10 @@ export interface StockItemRow {
   createdAt: string
 }
 
+export interface StockItemDetailRow extends StockItemRow {
+  purchaseStockItemCount: number
+}
+
 export interface LocationRow {
   id: string
   label: string

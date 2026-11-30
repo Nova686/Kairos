@@ -18,7 +18,7 @@ export const useStockItems = () => {
     search: filters.search.trim() === '' ? undefined : filters.search.trim(),
   }))
 
-  const { data: fetchedStockItems, pending } = useFetch<StockItemRow[]>('/api/stock-items', {
+  const { data: fetchedStockItems, pending, refresh: refreshStockItems } = useFetch<StockItemRow[]>('/api/stock-items', {
     query: filterQuery,
     default: () => [],
   })
@@ -28,5 +28,5 @@ export const useStockItems = () => {
   const locations = computed<LocationRow[]>(() => fetchedLocations.value ?? [])
   const locationLabelsById = computed(() => new Map(locations.value.map(location => [location.id, location.label])))
 
-  return { filters, stockItems, locations, locationLabelsById, pending }
+  return { filters, stockItems, locations, locationLabelsById, pending, refreshStockItems }
 }

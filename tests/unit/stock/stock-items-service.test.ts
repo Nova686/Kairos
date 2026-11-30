@@ -7,6 +7,7 @@ import {
   listGradingCompanies,
   listStockItems,
   receiveStockItem,
+  relocateStockItems,
   updateStockItem,
 } from '../../../server/domain/stock/stock-items-service.ts'
 import { createTestDatabase } from '../../support/create-test-database.ts'
@@ -239,6 +240,32 @@ describe('findStockItem', () => {
     })
   })
 
+  it('counts the items of its purchase', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const productId = await insertProduct(database, ownerId, 'Display', 'pokemon-sealed')
+    const { stockItems: createdStockItems } = await createPurchase(database, ownerId, {
+      purchasedOn: '2026-11-02',
+      sellerLabel: null,
+      totalPriceCents: 3000,
+      feesCents: 0,
+      trackingReference: null,
+      inTransit: false,
+      lines: [1, 2, 3].map(() => ({
+        productId,
+        condition: 'sealed-new' as const,
+        gradingCompany: null,
+        grade: null,
+        certificateNumber: null,
+        locationId: null,
+        allocatedPurchaseCents: null,
+      })),
+    })
+    await buyOne(database, ownerId, productId)
+
+    expect(await findStockItem(database, ownerId, createdStockItems[0]!.id)).toMatchObject({ purchaseStockItemCount: 3 })
+  })
+
   it('carries the tracking reference of its purchase', async () => {
     const database = await createTestDatabase()
     const ownerId = await insertOwner(database, 'a@example.com')
@@ -375,5 +402,75 @@ describe('listGradingCompanies', () => {
     const ownerId = await insertOwner(database, 'a@example.com')
 
     expect(await listGradingCompanies(database, ownerId)).toEqual([])
+  })
+})
+
+describe('relocateStockItems', () => {
+  it('moves every given item to the location and leaves the others in place', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const productId = await insertProduct(database, ownerId, 'Display', 'pokemon-sealed')
+    const cellarId = await insertLocation(database, ownerId, 'Cave')
+    const atticId = await insertLocation(database, ownerId, 'Grenier')
+    const firstStockItem = await buyOne(database, ownerId, productId, { locationId: cellarId })
+    const secondStockItem = await buyOne(database, ownerId, productId)
+    const untouchedStockItem = await buyOne(database, ownerId, productId, { locationId: cellarId })
+
+    const relocatedStockItems = await relocateStockItems(database, ownerId, [firstStockItem.id, secondStockItem.id], atticId)
+
+    expect(relocatedStockItems.map(stockItem => stockItem.locationId)).toEqual([atticId, atticId])
+    expect(await findStockItem(database, ownerId, untouchedStockItem.id)).toMatchObject({ locationId: cellarId })
+  })
+
+  it('clears the location with null', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const productId = await insertProduct(database, ownerId, 'Display', 'pokemon-sealed')
+    const cellarId = await insertLocation(database, ownerId, 'Cave')
+    const stockItem = await buyOne(database, ownerId, productId, { locationId: cellarId })
+
+    await relocateStockItems(database, ownerId, [stockItem.id], null)
+
+    expect(await findStockItem(database, ownerId, stockItem.id)).toMatchObject({ locationId: null })
+  })
+
+  it('answers 404 and moves nothing when one item belongs to another user', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const otherOwnerId = await insertOwner(database, 'b@example.com')
+    const productId = await insertProduct(database, ownerId, 'Display', 'pokemon-sealed')
+    const cellarId = await insertLocation(database, ownerId, 'Cave')
+    const ownStockItem = await buyOne(database, ownerId, productId)
+    const foreignStockItem = await buyOne(database, otherOwnerId, productId)
+
+    await expect(
+      relocateStockItems(database, ownerId, [ownStockItem.id, foreignStockItem.id], cellarId),
+    ).rejects.toMatchObject({ statusCode: 404 })
+    expect(await findStockItem(database, ownerId, ownStockItem.id)).toMatchObject({ locationId: null })
+  })
+
+  it('answers 404 for a malformed item id', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const productId = await insertProduct(database, ownerId, 'Display', 'pokemon-sealed')
+    const stockItem = await buyOne(database, ownerId, productId)
+
+    await expect(relocateStockItems(database, ownerId, [stockItem.id, 'not-an-id'], null)).rejects.toMatchObject({
+      statusCode: 404,
+    })
+  })
+
+  it('answers 404 and moves nothing for a location of another user', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const otherOwnerId = await insertOwner(database, 'b@example.com')
+    const productId = await insertProduct(database, ownerId, 'Display', 'pokemon-sealed')
+    const foreignLocationId = await insertLocation(database, otherOwnerId, 'Cave')
+    const stockItem = await buyOne(database, ownerId, productId)
+
+    await expect(relocateStockItems(database, ownerId, [stockItem.id], foreignLocationId)).rejects.toMatchObject({
+      statusCode: 404,
+    })
+    expect(await findStockItem(database, ownerId, stockItem.id)).toMatchObject({ locationId: null })
   })
 })

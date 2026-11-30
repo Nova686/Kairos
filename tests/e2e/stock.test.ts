@@ -21,6 +21,7 @@ describe('purchases and stock items API', async () => {
   it('answers 401 without a session', async () => {
     expect((await fetch('/api/purchases')).status).toBe(401)
     expect((await fetch('/api/stock-items')).status).toBe(401)
+    expect((await sendJson('/api/stock-items', 'PATCH', '', { stockItemIds: ['x'], locationId: null })).status).toBe(401)
   })
 
   it('creates a purchase, receives its item and keeps it private to its owner', async () => {
@@ -169,5 +170,79 @@ describe('purchases and stock items API', async () => {
     expect(firstProductStockItems.map(stockItem => stockItem.id)).not.toContain(secondPurchase.stockItems[0]!.id)
     expect(secondProductStockItems.map(stockItem => stockItem.id)).toEqual([secondPurchase.stockItems[0]!.id])
     expect(malformedProduct.status).toBe(422)
+  })
+
+  it('moves several own items to one location at once and refuses foreign items or locations', async () => {
+    const firstCookie = await logIn('first@example.com', firstPassword)
+    const secondCookie = await logIn('second@example.com', secondPassword)
+    const createLocation = (cookie: string, label: string) => $fetch<{ id: string }>('/api/locations', {
+      method: 'POST',
+      body: { label },
+      headers: { cookie },
+    })
+    const buyFor = async (cookie: string, lineCount: number) => {
+      const product = await $fetch<{ id: string }>('/api/products', {
+        method: 'POST',
+        body: { name: 'Display Déplacée', category: 'pokemon-sealed' },
+        headers: { cookie },
+      })
+      return $fetch<{ stockItems: { id: string }[] }>('/api/purchases', {
+        method: 'POST',
+        body: {
+          purchasedOn: '2026-11-02',
+          totalPriceCents: 3000,
+          lines: Array.from({ length: lineCount }, () => ({ productId: product.id, condition: 'sealed-new' })),
+        },
+        headers: { cookie },
+      })
+    }
+    const ownLocation = await createLocation(firstCookie, 'Étagère du bureau')
+    const foreignLocation = await createLocation(secondCookie, 'Garage voisin')
+    const ownPurchase = await buyFor(firstCookie, 3)
+    const foreignPurchase = await buyFor(secondCookie, 1)
+    const [firstId, secondId, untouchedId] = ownPurchase.stockItems.map(stockItem => stockItem.id) as [string, string, string]
+    const foreignId = foreignPurchase.stockItems[0]!.id
+    const locationOf = async (stockItemId: string, cookie = firstCookie) =>
+      (await $fetch<{ locationId: string | null }>(`/api/stock-items/${stockItemId}`, { headers: { cookie } })).locationId
+
+    const moved = await sendJson('/api/stock-items', 'PATCH', firstCookie, {
+      stockItemIds: [firstId, secondId],
+      locationId: ownLocation.id,
+    })
+    const locationsAfterMove = [await locationOf(firstId), await locationOf(secondId), await locationOf(untouchedId)]
+    const withForeignItem = await sendJson('/api/stock-items', 'PATCH', firstCookie, {
+      stockItemIds: [untouchedId, foreignId],
+      locationId: ownLocation.id,
+    })
+    const withForeignLocation = await sendJson('/api/stock-items', 'PATCH', firstCookie, {
+      stockItemIds: [untouchedId],
+      locationId: foreignLocation.id,
+    })
+    const withUnknownItem = await sendJson('/api/stock-items', 'PATCH', firstCookie, {
+      stockItemIds: ['00000000-0000-4000-8000-000000000000'],
+      locationId: null,
+    })
+    const withDuplicate = await sendJson('/api/stock-items', 'PATCH', firstCookie, {
+      stockItemIds: [firstId, firstId],
+      locationId: null,
+    })
+    const withoutItem = await sendJson('/api/stock-items', 'PATCH', firstCookie, { stockItemIds: [], locationId: null })
+    const cleared = await sendJson('/api/stock-items', 'PATCH', firstCookie, {
+      stockItemIds: [firstId],
+      locationId: null,
+    })
+
+    expect(moved.status).toBe(200)
+    expect(locationsAfterMove).toEqual([ownLocation.id, ownLocation.id, null])
+    expect(withForeignItem.status).toBe(404)
+    expect(withForeignLocation.status).toBe(404)
+    expect(withUnknownItem.status).toBe(404)
+    expect(await locationOf(untouchedId)).toBeNull()
+    expect(await locationOf(foreignId, secondCookie)).toBeNull()
+    expect(withDuplicate.status).toBe(422)
+    expect(withoutItem.status).toBe(422)
+    expect(cleared.status).toBe(200)
+    expect(await locationOf(firstId)).toBeNull()
+    expect(await locationOf(secondId)).toBe(ownLocation.id)
   })
 })

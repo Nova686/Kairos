@@ -22,6 +22,12 @@ export interface StockListSortableRow {
 
 export type ConditionChipTone = 'primary' | 'accent' | 'neutral'
 
+export const conditionChipColors: Record<ConditionChipTone, string | undefined> = {
+  primary: 'primary',
+  accent: 'accent',
+  neutral: undefined,
+}
+
 const compareDescendingNullsLast = (left: number | null, right: number | null): number => {
   if (left === null || right === null) {
     return Number(left === null) - Number(right === null)

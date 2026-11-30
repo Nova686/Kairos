@@ -28,7 +28,7 @@
           <TrackingReference :tracking-reference="sale.trackingReference" />
         </div>
       </div>
-      <div class="text-right">
+      <div class="sale-list__side">
         <div class="kairos-label">
           Bénéfice net
         </div>
@@ -36,6 +36,15 @@
           class="sale-list__profit"
           :cents="sale.netProfitCents"
         />
+        <v-btn
+          variant="text"
+          color="error"
+          size="small"
+          class="sale-list__cancel"
+          @click="emit('cancelSale', sale)"
+        >
+          Annuler la vente
+        </v-btn>
       </div>
     </v-card>
   </div>
@@ -47,6 +56,8 @@ import type { SaleListRow } from '~/composables/useSales'
 defineProps({
   sales: { type: Array as PropType<SaleListRow[]>, required: true },
 })
+
+const emit = defineEmits<{ cancelSale: [sale: SaleListRow] }>()
 </script>
 
 <style scoped>
@@ -56,7 +67,20 @@ defineProps({
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
 }
 
+.sale-list__side {
+  display: grid;
+  justify-items: end;
+  align-content: start;
+  gap: 2px;
+  text-align: right;
+}
+
 .sale-list__profit {
   font-size: 18px;
+}
+
+.sale-list__cancel {
+  margin-top: 6px;
+  margin-right: -8px;
 }
 </style>

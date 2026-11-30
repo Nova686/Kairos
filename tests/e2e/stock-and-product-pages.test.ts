@@ -72,13 +72,64 @@ describe('stock and product pages', async () => {
     })
 
     const stockPage = await $fetch<string>('/stock', { headers: { cookie } })
-    const phoneListStart = stockPage.indexOf('stock-item-list kairos-phone-only')
-    const phoneCards = stockPage.slice(phoneListStart, stockPage.indexOf('stock-item-list__table-card', phoneListStart))
+    const phoneListStart = stockPage.indexOf('stock-product-group-list kairos-phone-only')
+    const phoneCards = stockPage.slice(phoneListStart, stockPage.indexOf('stock-product-group-list__table-card', phoneListStart))
     const cardsFromInTransitOne = phoneCards.slice(phoneCards.indexOf('Coffret Dracaufeu en route'))
-    const nextCardStart = cardsFromInTransitOne.indexOf('stock-item-list__card')
+    const nextCardStart = cardsFromInTransitOne.indexOf('stock-product-group-card__summary')
     const inTransitCard = nextCardStart === -1 ? cardsFromInTransitOne : cardsFromInTransitOne.slice(0, nextCardStart)
 
-    expect(inTransitCard).toMatch(/stock-item-list__status[\s\S]*en livraison/)
+    expect(phoneListStart).toBeGreaterThan(-1)
+    expect(inTransitCard).toMatch(/stock-product-group-card__status[\s\S]*en livraison/)
+  })
+
+  it('groups the units of one product, offers to sell or cancel a unit and to cancel a sale', async () => {
+    const cookie = await logIn('member@example.com', memberPassword)
+    const product = await $fetch<{ id: string }>('/api/products', {
+      method: 'POST',
+      body: { name: 'Booster Mascarade Crépusculaire', category: 'pokemon-sealed' },
+      headers: { cookie },
+    })
+    const purchase = await $fetch<{ stockItems: { id: string }[] }>('/api/purchases', {
+      method: 'POST',
+      body: {
+        purchasedOn: parisCalendarDateDaysAgo(3),
+        totalPriceCents: 1500,
+        feesCents: 0,
+        inTransit: false,
+        lines: [
+          { productId: product.id, condition: 'sealed-new' },
+          { productId: product.id, condition: 'sealed-new' },
+          { productId: product.id, condition: 'sealed-new' },
+        ],
+      },
+      headers: { cookie },
+    })
+    await $fetch('/api/sales', {
+      method: 'POST',
+      body: {
+        soldOn: parisCalendarDateDaysAgo(1),
+        platform: 'Vinted',
+        totalPriceCents: 900,
+        trackingReference: 'LP777',
+        stockItemIds: [purchase.stockItems[2]!.id],
+      },
+      headers: { cookie },
+    })
+
+    const stockPage = await $fetch<string>('/stock', { headers: { cookie } })
+    const stockItemPage = await $fetch<string>(`/stock/${purchase.stockItems[0]!.id}`, { headers: { cookie } })
+    const salesPage = await $fetch<string>('/ventes', { headers: { cookie } })
+    const groupCardStart = stockPage.indexOf('Booster Mascarade Crépusculaire')
+    const groupCard = stockPage.slice(groupCardStart, stockPage.indexOf('stock-product-group-card__money', groupCardStart))
+
+    expect(stockPage).toContain('Par produit')
+    expect(stockPage).toContain('Sélectionner')
+    expect(groupCard).toContain('×3')
+    expect(groupCard).toMatch(/2 en stock · 1 vendu/)
+    expect(stockItemPage).toContain('Vendre')
+    expect(stockItemPage).toContain(`exemplaires=${purchase.stockItems[0]!.id}`)
+    expect(stockItemPage).toContain('Annuler l’achat')
+    expect(salesPage).toContain('Annuler la vente')
   })
 
   it('shows the signed-in member and the sign-out action in the side navigation', async () => {
