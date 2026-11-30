@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNotNull, type SQL } from 'drizzle-orm'
 import { createError } from 'h3'
 import type { KairosDatabase } from '../../database/open-database.ts'
 import { locations, products, purchases, stockItems } from '../../database/schema/index.ts'
@@ -127,6 +127,24 @@ export const listStockItems = async (
   return matchingRows.map(flattenStockItem)
 }
 
+const assertReceivedAfterPurchase = (receivedOn: string, purchasedOn: string) => {
+  if (receivedOn < purchasedOn) {
+    throw unprocessable('La réception ne peut pas précéder l’achat')
+  }
+}
+
+const receiveInTransitStockItems = (
+  database: KairosDatabase,
+  ownerId: string,
+  receivedStockItemsScope: SQL,
+  receivedOn: string,
+): Promise<StockItem[]> =>
+  database
+    .update(stockItems)
+    .set({ status: 'in-stock', receivedOn })
+    .where(and(receivedStockItemsScope, eq(stockItems.ownerId, ownerId), eq(stockItems.status, 'in-transit')))
+    .returning()
+
 export const receiveStockItem = async (
   database: KairosDatabase,
   ownerId: string,
@@ -138,19 +156,33 @@ export const receiveStockItem = async (
     .select({ purchasedOn: purchases.purchasedOn })
     .from(purchases)
     .where(eq(purchases.id, inTransitStockItem.purchaseId))
-  if (receivedOn < purchase!.purchasedOn) {
-    throw unprocessable('La réception ne peut pas précéder l’achat')
-  }
-  const [receivedStockItem] = await database
-    .update(stockItems)
-    .set({ status: 'in-stock', receivedOn })
-    .where(and(eq(stockItems.id, stockItemId), eq(stockItems.ownerId, ownerId), eq(stockItems.status, 'in-transit')))
-    .returning()
+  assertReceivedAfterPurchase(receivedOn, purchase!.purchasedOn)
+  const [receivedStockItem] = await receiveInTransitStockItems(database, ownerId, eq(stockItems.id, stockItemId), receivedOn)
   if (!receivedStockItem) {
     throw createError({ statusCode: 409, statusMessage: 'Cet exemplaire n’est pas en livraison' })
   }
   return receivedStockItem
 }
+
+export const receivePurchase = (
+  database: KairosDatabase,
+  ownerId: string,
+  purchaseId: string,
+  receivedOn: string,
+): Promise<StockItem[]> => database.transaction(async (transaction) => {
+  const receivedPurchase = await lockOwnedOr404(transaction, purchases, purchaseId, ownerId)
+  assertReceivedAfterPurchase(receivedOn, receivedPurchase.purchasedOn)
+  const receivedStockItems = await receiveInTransitStockItems(
+    transaction,
+    ownerId,
+    eq(stockItems.purchaseId, purchaseId),
+    receivedOn,
+  )
+  if (receivedStockItems.length === 0) {
+    throw createError({ statusCode: 409, statusMessage: 'Rien à recevoir' })
+  }
+  return receivedStockItems
+})
 
 export const updateStockItem = (
   database: KairosDatabase,

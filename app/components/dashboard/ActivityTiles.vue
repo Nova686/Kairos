@@ -14,7 +14,7 @@
       <span class="activity-tiles__big kairos-figure">
         {{ deliveriesInProgress.incoming }} · {{ deliveriesInProgress.outgoing }}
       </span>
-      <span class="activity-tiles__note">à recevoir · à expédier</span>
+      <span class="activity-tiles__note">colis à recevoir · à expédier</span>
     </v-card>
     <v-card
       to="/dettes"

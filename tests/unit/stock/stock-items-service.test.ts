@@ -6,6 +6,7 @@ import {
   findStockItem,
   listGradingCompanies,
   listStockItems,
+  receivePurchase,
   receiveStockItem,
   relocateStockItems,
   updateStockItem,
@@ -103,6 +104,95 @@ describe('receiveStockItem', () => {
     await expect(receiveStockItem(database, otherOwnerId, stockItem.id, '2026-11-05')).rejects.toMatchObject({
       statusCode: 404,
     })
+  })
+})
+
+const buyParcel = async (database: KairosDatabase, ownerId: string, productIds: string[]) =>
+  createPurchase(database, ownerId, {
+    purchasedOn: '2026-11-02',
+    sellerLabel: 'Boutique',
+    totalPriceCents: 3000,
+    feesCents: 0,
+    trackingReference: 'LP1',
+    inTransit: true,
+    lines: productIds.map(productId => ({
+      productId,
+      condition: 'sealed-new' as const,
+      gradingCompany: null,
+      grade: null,
+      certificateNumber: null,
+      locationId: null,
+      allocatedPurchaseCents: null,
+    })),
+  })
+
+describe('receivePurchase', () => {
+  it('moves every in-transit unit of the purchase to in-stock with the reception date', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const productId = await insertProduct(database, ownerId, 'ETB', 'pokemon-sealed')
+    const otherProductId = await insertProduct(database, ownerId, 'Display', 'pokemon-sealed')
+    const { purchase, stockItems: parcelUnits } = await buyParcel(database, ownerId, [productId, productId, otherProductId])
+    const unrelatedUnit = await buyOne(database, ownerId, productId, { inTransit: true })
+
+    const receivedUnits = await receivePurchase(database, ownerId, purchase.id, '2026-11-04')
+
+    expect(receivedUnits.map(receivedUnit => receivedUnit.id).sort()).toEqual(parcelUnits.map(parcelUnit => parcelUnit.id).sort())
+    for (const parcelUnit of parcelUnits) {
+      expect(await findStockItem(database, ownerId, parcelUnit.id)).toMatchObject({ status: 'in-stock', receivedOn: '2026-11-04' })
+    }
+    expect(await findStockItem(database, ownerId, unrelatedUnit.id)).toMatchObject({ status: 'in-transit', receivedOn: null })
+  })
+
+  it('leaves the units already received untouched', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const productId = await insertProduct(database, ownerId, 'ETB', 'pokemon-sealed')
+    const { purchase, stockItems: parcelUnits } = await buyParcel(database, ownerId, [productId, productId])
+    await receiveStockItem(database, ownerId, parcelUnits[0]!.id, '2026-11-03')
+
+    const receivedUnits = await receivePurchase(database, ownerId, purchase.id, '2026-11-05')
+
+    expect(receivedUnits.map(receivedUnit => receivedUnit.id)).toEqual([parcelUnits[1]!.id])
+    expect(await findStockItem(database, ownerId, parcelUnits[0]!.id)).toMatchObject({ status: 'in-stock', receivedOn: '2026-11-03' })
+  })
+
+  it('answers 422 for a reception dated before the purchase and keeps every unit in transit', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const productId = await insertProduct(database, ownerId, 'ETB', 'pokemon-sealed')
+    const { purchase, stockItems: parcelUnits } = await buyParcel(database, ownerId, [productId, productId])
+
+    await expect(receivePurchase(database, ownerId, purchase.id, '2026-11-01')).rejects.toMatchObject({ statusCode: 422 })
+
+    for (const parcelUnit of parcelUnits) {
+      expect(await findStockItem(database, ownerId, parcelUnit.id)).toMatchObject({ status: 'in-transit', receivedOn: null })
+    }
+  })
+
+  it('answers 409 when nothing of the purchase is still in transit', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const productId = await insertProduct(database, ownerId, 'ETB', 'pokemon-sealed')
+    const { purchase } = await buyParcel(database, ownerId, [productId, productId])
+    await receivePurchase(database, ownerId, purchase.id, '2026-11-04')
+
+    await expect(receivePurchase(database, ownerId, purchase.id, '2026-11-05')).rejects.toMatchObject({
+      statusCode: 409,
+      statusMessage: 'Rien à recevoir',
+    })
+  })
+
+  it('answers 404 for the purchase of another user or a malformed id', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const otherOwnerId = await insertOwner(database, 'b@example.com')
+    const productId = await insertProduct(database, ownerId, 'ETB', 'pokemon-sealed')
+    const { purchase, stockItems: parcelUnits } = await buyParcel(database, ownerId, [productId])
+
+    await expect(receivePurchase(database, otherOwnerId, purchase.id, '2026-11-04')).rejects.toMatchObject({ statusCode: 404 })
+    await expect(receivePurchase(database, ownerId, 'not-a-uuid', '2026-11-04')).rejects.toMatchObject({ statusCode: 404 })
+    expect(await findStockItem(database, ownerId, parcelUnits[0]!.id)).toMatchObject({ status: 'in-transit' })
   })
 })
 

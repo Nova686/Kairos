@@ -1,13 +1,7 @@
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, count, eq } from 'drizzle-orm'
 import type { KairosDatabase } from '../../database/open-database.ts'
 import { products, purchases, saleItems, sales, stockItems } from '../../database/schema/index.ts'
-
-export type IncomingDelivery = {
-  stockItemId: string
-  productName: string
-  trackingReference: string | null
-  purchasedOn: string
-}
+import { groupIncomingParcels, type IncomingParcel } from './group-incoming-parcels.ts'
 
 export type OutgoingDelivery = {
   saleId: string
@@ -17,23 +11,27 @@ export type OutgoingDelivery = {
 }
 
 export type Deliveries = {
-  incoming: IncomingDelivery[]
+  incoming: IncomingParcel[]
   outgoing: OutgoingDelivery[]
 }
 
 export const listDeliveries = async (database: KairosDatabase, ownerId: string): Promise<Deliveries> => {
-  const incoming = await database
+  const incomingProductUnitCounts = await database
     .select({
-      stockItemId: stockItems.id,
-      productName: products.name,
-      trackingReference: purchases.trackingReference,
+      purchaseId: purchases.id,
+      sellerLabel: purchases.sellerLabel,
       purchasedOn: purchases.purchasedOn,
+      trackingReference: purchases.trackingReference,
+      productId: products.id,
+      productName: products.name,
+      unitCount: count(),
     })
     .from(stockItems)
     .innerJoin(products, eq(products.id, stockItems.productId))
     .innerJoin(purchases, eq(purchases.id, stockItems.purchaseId))
     .where(and(eq(stockItems.ownerId, ownerId), eq(stockItems.status, 'in-transit')))
-    .orderBy(asc(purchases.purchasedOn), asc(stockItems.id))
+    .groupBy(purchases.id, products.id)
+    .orderBy(asc(purchases.purchasedOn), asc(purchases.createdAt), asc(purchases.id), asc(products.name), asc(products.id))
 
   const outgoingRows = await database
     .select({
@@ -61,5 +59,5 @@ export const listDeliveries = async (database: KairosDatabase, ownerId: string):
     outgoingBySaleId.set(outgoingRow.saleId, outgoingDelivery)
   }
 
-  return { incoming, outgoing: [...outgoingBySaleId.values()] }
+  return { incoming: groupIncomingParcels(incomingProductUnitCounts), outgoing: [...outgoingBySaleId.values()] }
 }

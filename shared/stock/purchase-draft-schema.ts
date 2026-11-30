@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { conditionCodes } from '../catalogue/condition-scale.ts'
 import { isoCalendarDateSchema as isoDate } from '../validation/iso-calendar-date.ts'
+import { pastOrPresentCalendarDateSchema } from '../validation/past-or-present-calendar-date.ts'
 import { nonNegativeCentsSchema as nonNegativeCents } from '../validation/cents.ts'
 
 const optionalText = z.string().trim().min(1).nullable()
@@ -45,4 +46,4 @@ export const stockItemChangesSchema = z.object({
   certificateNumber: optionalText,
 }).partial().strict()
 
-export const receiveStockItemSchema = z.object({ receivedOn: isoDate })
+export const receiveStockItemSchema = z.object({ receivedOn: pastOrPresentCalendarDateSchema })
