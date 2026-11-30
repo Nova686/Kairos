@@ -49,6 +49,7 @@
         </p>
       </div>
     </v-card>
+    <PlatformFeeRatesSection />
     <div class="d-flex flex-wrap ga-2">
       <v-btn
         variant="outlined"

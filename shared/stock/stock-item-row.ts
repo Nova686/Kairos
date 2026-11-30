@@ -17,6 +17,8 @@ export interface StockItemRow {
   notes: string | null
   receivedOn: string | null
   purchaseTrackingReference: string | null
+  purchasedOn: string
+  createdAt: string
 }
 
 export interface LocationRow {

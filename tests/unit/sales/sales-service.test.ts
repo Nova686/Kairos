@@ -5,6 +5,7 @@ import { createPurchase } from '../../../server/domain/stock/purchases-service.t
 import {
   createSale,
   deleteSale,
+  findLatestPackagingCostCents,
   listSales,
   markSaleDelivered,
   type SaleDraft,
@@ -354,5 +355,24 @@ describe('listSales', () => {
     const [listedSale] = await listSales(database, ownerId)
 
     expect(listedSale!.items.map(saleItem => saleItem.productName)).toEqual(['Aquali Coffret', 'Zygarde ETB'])
+  })
+})
+
+describe('findLatestPackagingCostCents', () => {
+  it('is the packaging cost of the owner most recent sale, or null without any sale', async () => {
+    const database = await createTestDatabase()
+    const ownerId = await insertOwner(database, 'a@example.com')
+    const otherOwnerId = await insertOwner(database, 'b@example.com')
+    const productId = await insertProduct(database, ownerId)
+    const [olderId, newerId] = await stockWithAllocations(database, ownerId, productId, [1000, 1000])
+    const [otherStockId] = await stockWithAllocations(database, otherOwnerId, productId, [1000])
+
+    const withoutSale = await findLatestPackagingCostCents(database, ownerId)
+    await createSale(database, ownerId, buildSaleDraft([newerId!], { soldOn: '2026-11-05', packagingCostCents: 50 }))
+    await createSale(database, ownerId, buildSaleDraft([olderId!], { soldOn: '2026-11-01', packagingCostCents: 120 }))
+    await createSale(database, otherOwnerId, buildSaleDraft([otherStockId!], { soldOn: '2026-11-09', packagingCostCents: 300 }))
+
+    expect(withoutSale).toBeNull()
+    expect(await findLatestPackagingCostCents(database, ownerId)).toBe(50)
   })
 })

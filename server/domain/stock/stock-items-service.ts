@@ -32,6 +32,7 @@ export type StockItemWithProduct = StockItem & {
   productImageUrl: string | null
   productCategory: string
   purchaseTrackingReference: string | null
+  purchasedOn: string
 }
 
 const unprocessable = (message: string) => createError({ statusCode: 422, statusMessage: message })
@@ -44,6 +45,7 @@ const stockItemWithProductColumns = {
   productImageUrl: products.imageUrl,
   productCategory: products.category,
   purchaseTrackingReference: purchases.trackingReference,
+  purchasedOn: purchases.purchasedOn,
 }
 
 const flattenStockItem = (row: {
@@ -52,12 +54,14 @@ const flattenStockItem = (row: {
   productImageUrl: string | null
   productCategory: string
   purchaseTrackingReference: string | null
+  purchasedOn: string
 }): StockItemWithProduct => ({
   ...row.stockItem,
   productName: row.productName,
   productImageUrl: row.productImageUrl,
   productCategory: row.productCategory,
   purchaseTrackingReference: row.purchaseTrackingReference,
+  purchasedOn: row.purchasedOn,
 })
 
 export const findStockItem = async (

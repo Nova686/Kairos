@@ -10,6 +10,7 @@ const conflictMessageByConstraintName: Record<string, string> = {
   locations_owner_id_label_unique: 'Un emplacement porte déjà ce nom',
   product_barcodes_pkey: 'Ce code-barres est déjà lié à un autre produit',
   sale_items_stock_item_id_unique: 'Un de ces exemplaires vient d’être vendu',
+  platform_fee_rates_owner_id_platform_unique: 'Un tarif existe déjà pour cette plateforme',
 }
 
 const fallbackConflictMessageBySqlState: Record<string, string> = {

@@ -3,68 +3,32 @@
     :readonly="isLocked"
     @submit.prevent="submitAndLeave"
   >
-    <v-select
-      v-model="selectedStockItemIds"
-      label="Exemplaires vendus"
-      :items="stockItemOptions"
-      multiple
-      chips
-      closable-chips
-      no-data-text="Aucun exemplaire en stock."
+    <SaleStockPicker
+      v-model:search-text="pickerSearchText"
+      :pickable-group-options="pickableGroupOptions"
+      :chosen-sale-stock-groups="chosenSaleStockGroups"
+      :is-locked="isLocked"
+      @pick="pickGroup"
+      @add-unit="addUnitOfGroup"
+      @remove-unit="removeUnitOfGroup"
+      @remove-group="removeGroup"
     />
 
     <div class="sale-form__grid">
-      <v-text-field
-        v-model="soldOn"
-        label="Date de vente"
-        type="date"
-        hide-details
-      />
-      <v-combobox
-        v-model="platform"
-        label="Plateforme"
-        :items="platformSuggestions"
-        hide-details
-      />
       <MoneyField
         v-model="totalPriceText"
         label="Prix total"
       />
-      <v-select
-        v-model="buyerPersonId"
-        label="Acheteur"
-        :items="personOptions"
-        clearable
+      <v-combobox
+        v-model="platform"
+        label="Plateforme"
+        :items="platformChoices"
         hide-details
       />
-    </div>
-    <p class="mb-4">
-      <NuxtLink to="/personnes">
-        Gérer les personnes
-      </NuxtLink>
-    </p>
-
-    <v-switch
-      v-model="isShippingIncluded"
-      label="Port inclus"
-      hide-details
-    />
-    <div class="sale-form__grid">
-      <MoneyField
-        v-model="shippingCostText"
-        label="Frais de port"
-      />
-      <MoneyField
-        v-model="platformFeesText"
-        label="Frais de plateforme"
-      />
-      <MoneyField
-        v-model="packagingCostText"
-        label="Emballage"
-      />
       <v-text-field
-        v-model="trackingReference"
-        label="Référence de suivi"
+        v-model="soldOn"
+        label="Date de vente"
+        type="date"
         hide-details
       />
     </div>
@@ -72,8 +36,74 @@
     <v-switch
       v-model="isNotYetPaid"
       label="Pas encore payé"
+      color="primary"
       hide-details
     />
+    <v-select
+      v-if="isNotYetPaid"
+      v-model="buyerPersonId"
+      label="Acheteur"
+      :items="personOptions"
+      clearable
+      hide-details
+      class="mb-3"
+    />
+
+    <v-expansion-panels
+      class="sale-form__more-options"
+      variant="accordion"
+      flat
+    >
+      <v-expansion-panel>
+        <v-expansion-panel-title>
+          <span class="sale-form__more-options-title">
+            Plus d’options
+            <span
+              v-if="saleExtrasSummary"
+              class="sale-form__extras-summary"
+            >{{ saleExtrasSummary }}</span>
+          </span>
+        </v-expansion-panel-title>
+        <v-expansion-panel-text>
+          <v-switch
+            v-model="isShippingIncluded"
+            label="Port inclus"
+            color="primary"
+            hide-details
+          />
+          <div class="sale-form__grid">
+            <MoneyField
+              v-model="shippingCostText"
+              label="Frais de port"
+            />
+            <MoneyField
+              v-model="platformFeesText"
+              label="Frais de plateforme"
+            />
+            <MoneyField
+              v-model="packagingCostText"
+              label="Emballage"
+            />
+            <v-text-field
+              v-model="trackingReference"
+              label="Référence de suivi"
+              hide-details
+            />
+            <v-select
+              v-if="!isNotYetPaid"
+              v-model="buyerPersonId"
+              label="Acheteur"
+              :items="personOptions"
+              clearable
+              hide-details
+            />
+          </div>
+          <NuxtLink to="/personnes">
+            Gérer les personnes
+          </NuxtLink>
+        </v-expansion-panel-text>
+      </v-expansion-panel>
+    </v-expansion-panels>
 
     <v-card
       class="sale-form__preview"
@@ -124,11 +154,18 @@ const {
   platformFeesText,
   packagingCostText,
   trackingReference,
-  selectedStockItemIds,
+  chosenSaleStockGroups,
+  pickableGroupOptions,
+  pickerSearchText,
+  pickGroup,
+  addUnitOfGroup,
+  removeUnitOfGroup,
+  removeGroup,
+  platformChoices,
+  saleExtrasSummary,
   isNotYetPaid,
   errorMessage,
   isSubmitting,
-  stockItemOptions,
   personOptions,
   saleNetCents,
   purchaseCostCents,
@@ -150,6 +187,22 @@ const submitAndLeave = async () => {
   gap: 12px;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   margin-bottom: 12px;
+}
+
+.sale-form__more-options {
+  margin: 8px 0 4px;
+}
+
+.sale-form__more-options-title {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.sale-form__extras-summary {
+  color: var(--kairos-text-secondary);
+  font-size: 0.875rem;
 }
 
 .sale-form__preview {

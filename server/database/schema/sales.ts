@@ -1,4 +1,5 @@
-import { boolean, date, integer, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { boolean, check, date, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { users } from './accounts.ts'
 import { stockItems } from './stock.ts'
 
@@ -30,3 +31,16 @@ export const saleItems = pgTable('sale_items', {
   stockItemId: uuid('stock_item_id').notNull().unique().references(() => stockItems.id, { onDelete: 'restrict' }),
   allocatedSaleCents: integer('allocated_sale_cents').notNull(),
 }, table => [primaryKey({ columns: [table.saleId, table.stockItemId] })])
+
+export const platformFeeRates = pgTable('platform_fee_rates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+  platform: text('platform').notNull(),
+  feeBasisPoints: integer('fee_basis_points').notNull().default(0),
+  fixedFeeCents: integer('fixed_fee_cents').notNull().default(0),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  uniqueIndex('platform_fee_rates_owner_id_platform_unique').on(table.ownerId, sql`lower(${table.platform})`),
+  check('platform_fee_rates_fee_basis_points_check', sql`${table.feeBasisPoints} between 0 and 10000`),
+  check('platform_fee_rates_fixed_fee_cents_check', sql`${table.fixedFeeCents} >= 0`),
+])

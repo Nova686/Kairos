@@ -92,6 +92,13 @@
       "when": 1794921382080,
       "tag": "0012_drop_pokemontcg_card_id",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796028679943,
+      "tag": "0013_platform_fee_rates",
+      "breakpoints": true
     }
   ]
 }

@@ -25,3 +25,6 @@ export const parseEuroInput = (typedAmount: string): number | null => {
   const fractionCents = Number((amountMatch[2] ?? '').padEnd(2, '0'))
   return wholeEuros * 100 + fractionCents
 }
+
+export const formatEuroInput = (cents: number): string =>
+  `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')}`

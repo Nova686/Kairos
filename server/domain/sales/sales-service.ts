@@ -233,3 +233,13 @@ export const listSales = async (
     }
   })
 }
+
+export const findLatestPackagingCostCents = async (database: KairosDatabase, ownerId: string): Promise<number | null> => {
+  const [latestSale] = await database
+    .select({ packagingCostCents: sales.packagingCostCents })
+    .from(sales)
+    .where(eq(sales.ownerId, ownerId))
+    .orderBy(desc(sales.soldOn), desc(sales.createdAt))
+    .limit(1)
+  return latestSale?.packagingCostCents ?? null
+}

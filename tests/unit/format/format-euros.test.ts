@@ -1,4 +1,4 @@
-import { formatEuros, parseEuroInput } from '../../../app/utils/format-euros.ts'
+import { formatEuroInput, formatEuros, parseEuroInput } from '../../../app/utils/format-euros.ts'
 
 describe('formatEuros', () => {
   it('formats cents with the French currency format', () => {
@@ -25,5 +25,17 @@ describe('parseEuroInput', () => {
 
   it.each(['abc', '', '-5', '12,345', '1,2,3', '12.50.1'])('rejects %s', (typedAmount) => {
     expect(parseEuroInput(typedAmount)).toBeNull()
+  })
+})
+
+describe('formatEuroInput', () => {
+  it.each([
+    [120, '1,20'],
+    [5, '0,05'],
+    [123456, '1234,56'],
+    [0, '0,00'],
+  ])('writes %i cents as %s, which reads back to the same cents', (cents, expectedText) => {
+    expect(formatEuroInput(cents)).toBe(expectedText)
+    expect(parseEuroInput(formatEuroInput(cents))).toBe(cents)
   })
 })

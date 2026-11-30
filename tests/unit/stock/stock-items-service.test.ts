@@ -231,7 +231,12 @@ describe('findStockItem', () => {
 
     const foundStockItem = await findStockItem(database, ownerId, stockItem.id)
 
-    expect(foundStockItem).toMatchObject({ id: stockItem.id, productName: 'Display', productCategory: 'pokemon-sealed' })
+    expect(foundStockItem).toMatchObject({
+      id: stockItem.id,
+      productName: 'Display',
+      productCategory: 'pokemon-sealed',
+      purchasedOn: '2026-11-02',
+    })
   })
 
   it('carries the tracking reference of its purchase', async () => {
