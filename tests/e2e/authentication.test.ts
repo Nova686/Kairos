@@ -44,6 +44,12 @@ describe('authentication', async () => {
     else process.env.NUXT_TRUST_PROXY_HEADERS = previousProxyTrust
   })
 
+  it('answers 404 on the Novawa sign in while Novawa is not configured', async () => {
+    const response = await fetch('/auth/novawa/login', { redirect: 'manual' })
+
+    expect(response.status).toBe(404)
+  })
+
   it('answers 401 on the current user without a session', async () => {
     const response = await fetch('/api/auth/me')
 

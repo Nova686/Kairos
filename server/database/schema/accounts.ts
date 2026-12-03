@@ -18,3 +18,10 @@ export const invitations = pgTable('invitations', {
   usedAt: timestamp('used_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+export const novawaIdentities = pgTable('novawa_identities', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sub: text('sub').notNull().unique(),
+  userId: uuid('user_id').notNull().unique().references(() => users.id, { onDelete: 'restrict' }),
+  linkedAt: timestamp('linked_at', { withTimezone: true }).notNull().defaultNow(),
+})

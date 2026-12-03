@@ -30,6 +30,7 @@ export default defineNuxtConfig({
     trustProxyHeaders: false,
     ebayVerificationToken: '',
     ebayAccountDeletionEndpoint: '',
+    novawa: { issuer: '', clientId: '', clientSecret: '' },
     session: { maxAge: sessionCookieLifetimeSeconds },
   },
   hooks: {
