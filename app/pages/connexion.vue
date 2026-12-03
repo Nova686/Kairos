@@ -4,6 +4,13 @@
       Connexion
     </h1>
     <div>
+      <v-alert
+        v-if="novawaFailureMessage"
+        type="warning"
+        class="mb-4"
+      >
+        {{ novawaFailureMessage }}
+      </v-alert>
       <v-form @submit.prevent="submitLogin">
         <v-text-field
           v-model="email"
@@ -37,6 +44,16 @@
           Se connecter
         </v-btn>
       </v-form>
+      <v-btn
+        v-if="isNovawaSignInAvailable"
+        :href="novawaSignInHref"
+        variant="outlined"
+        prepend-icon="mdi-account-key"
+        class="mt-4"
+        block
+      >
+        Se connecter avec Novawa
+      </v-btn>
     </div>
     <nav
       class="kairos-auth__legal-links"
@@ -62,4 +79,5 @@
 definePageMeta({ layout: 'centered' })
 
 const { email, password, errorMessage, isSubmitting, submitLogin } = useLoginForm()
+const { isNovawaSignInAvailable, novawaSignInHref, novawaFailureMessage } = useNovawaSignInEntry()
 </script>
