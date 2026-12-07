@@ -50,6 +50,7 @@
       </div>
     </v-card>
     <PlatformFeeRatesSection />
+    <NovawaAccountSection />
     <div class="d-flex flex-wrap ga-2">
       <v-btn
         variant="outlined"
