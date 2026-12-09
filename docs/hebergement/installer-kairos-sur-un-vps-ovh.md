@@ -300,7 +300,7 @@ Si le démarrage échoue ou si la nouvelle version ne devient pas saine, il **re
 |---|---|
 | `DEPLOY_HOST` | l'adresse IPv4 du VPS, ou l'adresse du site |
 | `DEPLOY_USER` | l'utilisateur de connexion, en général `ubuntu` |
-| `DEPLOY_HOST_FINGERPRINT` | l'empreinte de la clé du VPS, au format `SHA256:...`. Sur le VPS : `ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub \| cut -d ' ' -f2` (c'est exactement la commande du README de l'action `appleboy/ssh-action` v1.2.5). Elle évite de se connecter à une machine usurpée. |
+| `DEPLOY_HOST_FINGERPRINT` | l'empreinte de la clé du VPS, au format `SHA256:...`. Sur le VPS : `ssh-keygen -l -f /etc/ssh/ssh_host_ed25519_key.pub \| cut -d ' ' -f2`. Elle évite de se connecter à une machine usurpée. |
 | `DEPLOY_SSH_KEY` | le contenu de la clé **privée** de connexion, idéalement un fichier dédié ; sa clé publique doit figurer dans `~/.ssh/authorized_keys` du VPS |
 
 Pour une clé dédiée à GitHub Actions, sur votre ordinateur :
