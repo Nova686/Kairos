@@ -34,12 +34,19 @@ jobs:
           fi
       - name: Run the deploy script on the VM
         if: steps.secrets.outputs.ready == 'true'
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2
-        with:
-          host: ${{ secrets.DEPLOY_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          fingerprint: ${{ secrets.DEPLOY_HOST_FINGERPRINT }}
-          command_timeout: 30m
-          script_stop: true
-          script: cd ~/kairos && ./deploy/deploy.sh
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST_FINGERPRINT: ${{ secrets.DEPLOY_HOST_FINGERPRINT }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -t ed25519 "$DEPLOY_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          scanned_fingerprint="$(ssh-keygen -l -f ~/.ssh/known_hosts | cut -d' ' -f2)"
+          if [ "$scanned_fingerprint" != "$DEPLOY_HOST_FINGERPRINT" ]; then
+            echo "::error::The VPS host key does not match DEPLOY_HOST_FINGERPRINT."
+            exit 1
+          fi
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 "${DEPLOY_USER:-ubuntu}@$DEPLOY_HOST" deploy
