@@ -294,7 +294,7 @@ Si le démarrage échoue ou si la nouvelle version ne devient pas saine, il **re
 - Si une migration a été appliquée à moitié, le message d'erreur est dans `docker compose -f deploy/compose.yml logs --tail 100 app`. La sauvegarde de la nuit (étape 11) reste le filet de sécurité.
 - Pour réessayer, corrigez sur `main`, puis relancez `./deploy/deploy.sh`. Il repart de `origin/main` quel que soit l'état laissé par le retour en arrière.
 
-**Depuis GitHub**, sans ouvrir de terminal : onglet **Actions** › workflow **deploy** › « Run workflow ». Il se connecte en SSH au VPS et lance le même script. Il demande quatre secrets, à créer une fois dans Settings › Secrets and variables › Actions :
+**Depuis GitHub** : le workflow **deploy** se lance tout seul quand les tests passent sur `main`, et à la main par l'onglet **Actions** › workflow **deploy** › « Run workflow ». Il se connecte en SSH au VPS et lance le même script ; sans ses secrets, il s'arrête sur un avertissement. Il demande quatre secrets, à créer une fois dans Settings › Secrets and variables › Actions :
 
 | Secret | Valeur |
 |---|---|
